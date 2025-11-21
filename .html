@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Restaurant POS System</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        'primary': '#0D9488', // Teal-600 equivalent for branding
+                        'secondary': '#4F46E5', // Indigo-600 equivalent
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom scrollbar for menu and order areas */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 8px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background-color: #a7f3d0; /* light green for color */
+            border-radius: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background-color: #f0fdf4; /* pale green background */
+        }
+        .menu-card {
+            border-left: 5px solid theme('colors.primary');
+        }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans p-4 sm:p-8">
+
+    <!-- Main Application Container -->
+    <div id="app" class="max-w-7xl mx-auto">
+
+        <!-- Header -->
+        <header class="text-center mb-8">
+            <h1 class="text-5xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-primary to-secondary">
+                Smart Restaurant POS
+            </h1>
+            <p class="text-xl text-gray-600">
+                Current Table: <span id="table-number" class="font-bold text-secondary">T04</span>
+            </p>
+        </header>
+
+        <div class="flex flex-col lg:flex-row gap-6">
+            
+            <!-- Menu Section (Left/Top) -->
+            <section class="lg:w-2/3 w-full bg-white p-6 rounded-xl shadow-lg border border-gray-200">
+                <div class="flex flex-col sm:flex-row justify-between items-center mb-6 space-y-4 sm:space-y-0">
+                    <h2 class="text-3xl font-bold text-gray-800">Digital Menu</h2>
+                    <!-- Category Filter -->
+                    <select id="category-filter" class="p-2 border border-gray-300 rounded-lg shadow-sm focus:ring-primary focus:border-primary transition duration-150">
+                        <!-- Options populated by JS -->
+                    </select>
+                </div>
+                
+                <div id="menu-container" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 h-[65vh] overflow-y-auto pr-2 custom-scrollbar">
+                    <!-- Menu Cards injected here -->
+                </div>
+            </section>
+
+            <!-- Order Summary Section (Right/Bottom) -->
+            <section class="lg:w-1/3 w-full bg-white p-6 rounded-xl shadow-lg border border-gray-200 lg:sticky lg:top-8 self-start">
+                <h2 class="text-3xl font-bold text-gray-800 mb-6">Current Order</h2>
+                
+                <div id="order-container" class="h-[35vh] overflow-y-auto pr-2 mb-4 custom-scrollbar">
+                    <!-- Order Items injected here -->
+                    <div id="empty-order-message" class="text-center py-12 text-gray-500">
+                        <p class="text-lg">No items added yet.</p>
+                        <p class="text-sm">Click items on the menu to start an order.</p>
+                    </div>
+                </div>
+
+                <!-- Totals Area -->
+                <div class="border-t pt-4 space-y-3">
+                    <div class="flex justify-between font-medium text-gray-700">
+                        <span>Subtotal:</span>
+                        <span id="subtotal">$0.00</span>
+                    </div>
+                    <div class="flex justify-between font-medium text-gray-700">
+                        <span>Tax (8.00%):</span>
+                        <span id="tax-amount">$0.00</span>
+                    </div>
+                    <div class="flex justify-between font-extrabold text-2xl text-secondary pt-2 border-t border-dashed border-gray-300">
+                        <span>TOTAL:</span>
+                        <span id="total-amount">$0.00</span>
+                    </div>
+                </div>
+                
+                <!-- Action Buttons -->
+                <div class="mt-6 space-y-3">
+                    <button id="clear-order-btn"
+                            class="w-full py-3 bg-red-500 hover:bg-red-600 text-white font-bold rounded-lg shadow-md disabled:bg-red-300 transition duration-150">
+                        Clear Order
+                    </button>
+                    <button id="process-payment-btn"
+                            class="w-full py-3 bg-primary hover:bg-teal-700 text-white font-bold rounded-lg shadow-lg disabled:bg-teal-300 transition duration-150">
+                        Process Payment
+                    </button>
+                </div>
+            </section>
+        </div>
+        
+        <!-- Custom Modal for Status Messages -->
+        <div id="status-modal" class="fixed inset-0 bg-black/50 backdrop-blur-sm hidden items-center justify-center z-50 transition-opacity duration-300">
+            <div class="bg-white p-8 rounded-xl shadow-2xl max-w-sm w-full text-center transform scale-100 transition-all duration-300">
+                <h3 id="modal-title" class="text-2xl font-bold mb-4 text-green-600"></h3>
+                <p id="modal-message" class="text-gray-700 mb-6"></p>
+                <button id="modal-close-btn" class="px-6 py-2 bg-secondary text-white rounded-lg hover:bg-indigo-600 transition">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript Logic -->
+    <script>
+        // --- Data Definitions ---
+        const TAX_RATE = 0.08; 
+        let orderItems = [];
+        let currentFilter = 'All';
+
+        const menu = [
+            { id: 101, name: 'Truffle Fries', price: 9.50, category: 'Appetizer', icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 21v-4"/><path d="M17 21v-4"/><path d="M17 17H7l-2-5h14l-2 5Z"/><path d="M5 5h14"/></svg>` },
+            { id: 102, name: 'Caesar Salad', price: 12.00, category: 'Appetizer', icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 4a8 8 0 0 0-8 8"/><path d="M20 12a8 8 0 0 0-8-8"/></svg>` },
+            { id: 201, name: 'Grilled Salmon', price: 28.99, category: 'Main Course', icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-2"/><path d="M21 16h-4"/><path d="M3 7v10l2-2 2 2 2-2 2 2 2-2 2 2 2-2 2 2V7c0-2-1.5-3-3-3H6c-1.5 0-3 1-3 3Z"/></svg>` },
+            { id: 202, name: 'Ribeye Steak', price: 35.50, category: 'Main Course', icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.8 21.6c.4.6 1.4.6 1.8 0L23 8c.4-.6-.1-1.6-.7-1.6H1.8c-.6 0-1.1 1-.7 1.6Z"/><path d="M10 2v4"/><path d="M16 2v4"/><path d="M12 18v3"/></svg>` },
+            { id: 301, name: 'Chocolate Lava Cake', price: 10.00, category: 'Dessert', icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10a8 8 0 1 0-16 0"/><path d="M18 10a8 8 0 1 1 0 0Z"/><path d="M21 12h-2"/><path d="M5 12h2"/></svg>` },
+            { id: 401, name: 'Espresso', price: 4.00, category: 'Beverage', icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 8h1a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-1"/><path d="M17 8H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h11v-4h-2"/></svg>` },
+            { id: 402, name: 'House Wine (Glass)', price: 14.00, category: 'Beverage', icon: `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 22h8"/><path d="M12 15V2"/><path d="M7 11c0 2.76 2.24 5 5 5s5-2.24 5-5H7Z"/></svg>` },
+        ];
+        const categories = ['All', ...new Set(menu.map(item => item.category))];
+
+        // --- DOM Elements ---
+        const menuContainer = document.getElementById('menu-container');
+        const orderContainer = document.getElementById('order-container');
+        const emptyOrderMessage = document.getElementById('empty-order-message');
+        const filterSelect = document.getElementById('category-filter');
+        const subtotalEl = document.getElementById('subtotal');
+        const taxEl = document.getElementById('tax-amount');
+        const totalEl = document.getElementById('total-amount');
+        const clearBtn = document.getElementById('clear-order-btn');
+        const processBtn = document.getElementById('process-payment-btn');
+        const statusModal = document.getElementById('status-modal');
+        const modalCloseBtn = document.getElementById('modal-close-btn');
+        const modalTitleEl = document.getElementById('modal-title');
+        const modalMessageEl = document.getElementById('modal-message');
+        
+        // --- Core Functions ---
+
+        function calculateTotals() {
+            const subtotal = orderItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+            const tax = subtotal * TAX_RATE;
+            const total = subtotal + tax;
+
+            subtotalEl.textContent = `$${subtotal.toFixed(2)}`;
+            taxEl.textContent = `$${tax.toFixed(2)}`;
+            totalEl.textContent = `$${total.toFixed(2)}`;
+            
+            // Enable/Disable action buttons
+            const isDisabled = orderItems.length === 0;
+            clearBtn.disabled = isDisabled;
+            processBtn.disabled = isDisabled;
+            
+            if (isDisabled) {
+                clearBtn.classList.add('disabled:bg-red-300');
+                processBtn.classList.add('disabled:bg-teal-300');
+            } else {
+                clearBtn.classList.remove('disabled:bg-red-300');
+                processBtn.classList.remove('disabled:bg-teal-300');
+            }
+        }
+
+        function renderOrder() {
+            if (orderItems.length === 0) {
+                orderContainer.innerHTML = '';
+                emptyOrderMessage.classList.remove('hidden');
+            } else {
+                emptyOrderMessage.classList.add('hidden');
+                orderContainer.innerHTML = orderItems.map(item => `
+                    <div class="flex items-center justify-between p-3 border-b border-gray-100 last:border-b-0 transition duration-100 hover:bg-teal-50/50 rounded-md">
+                        
+                        <!-- Item Details -->
+                        <div class="flex flex-col flex-grow">
+                            <span class="font-medium text-gray-800">${item.name} (x${item.quantity})</span>
+                            <span class="text-sm text-gray-500">$${(item.price * item.quantity).toFixed(2)}</span>
+                        </div>
+                        
+                        <!-- Quantity Controls -->
+                        <div class="flex items-center space-x-2 flex-shrink-0">
+                            <button data-id="${item.id}" data-delta="-1" 
+                                    class="qty-btn text-red-500 hover:text-white hover:bg-red-500 p-1 rounded-full transition duration-150 transform hover:scale-105"
+                                    aria-label="Decrease quantity">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg>
+                            </button>
+                            <button data-id="${item.id}" data-delta="1" 
+                                    class="qty-btn text-primary hover:text-white hover:bg-primary p-1 rounded-full transition duration-150 transform hover:scale-105"
+                                    aria-label="Increase quantity">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                `).join('');
+
+                // Attach event listeners to the new quantity buttons
+                orderContainer.querySelectorAll('.qty-btn').forEach(button => {
+                    button.addEventListener('click', (e) => {
+                        const id = parseInt(e.currentTarget.dataset.id);
+                        const delta = parseInt(e.currentTarget.dataset.delta);
+                        changeQuantity(id, delta);
+                    });
+                });
+            }
+            calculateTotals();
+        }
+
+        function renderMenu() {
+            const filteredMenu = menu.filter(item => currentFilter === 'All' || item.category === currentFilter);
+            
+            menuContainer.innerHTML = filteredMenu.map(item => `
+                <div data-id="${item.id}"
+                     class="menu-card p-4 bg-white border border-gray-200 rounded-lg shadow-md hover:shadow-xl transition duration-300 cursor-pointer flex items-center space-x-4 transform hover:scale-[1.02]">
+                    <div class="text-3xl text-primary flex-shrink-0">${item.icon}</div>
+                    <div class="flex-grow">
+                        <h3 class="font-semibold text-lg text-gray-900">${item.name}</h3>
+                        <p class="text-sm text-gray-500">${item.category}</p>
+                    </div>
+                    <p class="font-bold text-xl text-secondary flex-shrink-0">$${item.price.toFixed(2)}</p>
+                </div>
+            `).join('');
+
+            // Attach event listeners to menu cards
+            menuContainer.querySelectorAll('.menu-card').forEach(card => {
+                card.addEventListener('click', (e) => {
+                    const id = parseInt(e.currentTarget.dataset.id);
+                    addItemToOrder(id);
+                });
+            });
+        }
+        
+        // Renders the category filter options
+        function renderCategoryFilter() {
+            filterSelect.innerHTML = categories.map(category => 
+                `<option value="${category}">${category}</option>`
+            ).join('');
+        }
+
+        // --- Order Modification Functions ---
+
+        function addItemToOrder(id) {
+            const menuItem = menu.find(item => item.id === id);
+            if (!menuItem) return;
+
+            const existingItemIndex = orderItems.findIndex(item => item.id === id);
+
+            if (existingItemIndex > -1) {
+                // Item exists, increment quantity
+                orderItems[existingItemIndex].quantity += 1;
+            } else {
+                // Item does not exist, add new item
+                orderItems.push({ ...menuItem, quantity: 1, notes: '' });
+            }
+            renderOrder();
+        }
+
+        function changeQuantity(id, delta) {
+            orderItems = orderItems.map(item => {
+                if (item.id === id) {
+                    item.quantity = Math.max(0, item.quantity + delta);
+                }
+                return item;
+            }).filter(item => item.quantity > 0); // Remove if quantity hits 0
+            
+            renderOrder();
+        }
+
+        function clearOrder() {
+            orderItems = [];
+            renderOrder();
+            showStatusModal('Order Cleared', 'The current order has been successfully reset.', 'text-red-600');
+        }
+
+        function processPayment() {
+            if (orderItems.length === 0) return;
+
+            const total = totalEl.textContent;
+            const table = document.getElementById('table-number').textContent;
+            
+            showStatusModal(
+                'Payment Processed!',
+                `The payment of ${total} has been successfully completed for Table ${table}. The order is now closed.`,
+                'text-green-600'
+            );
+
+            // Simulate sending order to kitchen/database
+            setTimeout(() => {
+                orderItems = [];
+                renderOrder();
+            }, 500); 
+        }
+
+        // --- Utility/Modal Functions ---
+
+        function showStatusModal(title, message, titleColorClass) {
+            modalTitleEl.textContent = title;
+            modalTitleEl.className = `text-2xl font-bold mb-4 ${titleColorClass}`;
+            modalMessageEl.textContent = message;
+            statusModal.classList.remove('hidden');
+            statusModal.classList.add('flex');
+        }
+
+        function hideStatusModal() {
+            statusModal.classList.remove('flex');
+            statusModal.classList.add('hidden');
+        }
+
+
+        // --- Initialization ---
+
+        document.addEventListener('DOMContentLoaded', () => {
+            // Initial render
+            renderCategoryFilter();
+            renderMenu();
+            renderOrder();
+
+            // Event Listeners
+            filterSelect.addEventListener('change', (e) => {
+                currentFilter = e.target.value;
+                renderMenu();
+            });
+            
+            clearBtn.addEventListener('click', clearOrder);
+            processBtn.addEventListener('click', processPayment);
+            modalCloseBtn.addEventListener('click', hideStatusModal);
+        });
+
+    </script>
+</body>
+</html>
