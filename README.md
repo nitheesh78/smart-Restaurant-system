@@ -1,0 +1,1 @@
+This HTML file sets up the structure for a Smart Restaurant POS System, including a digital menu, order summary, and payment processing functionality. It incorporates Tailwind CSS for styling and includes JavaScript for dynamic interactions.
